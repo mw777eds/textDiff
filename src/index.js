@@ -6,7 +6,7 @@
 let currentPairs = [];
 
 // App-level metadata passed from FileMaker
-let appMeta = { title: 'Prompt Diffs', type: null };
+let appMeta = { title: 'Diffs', type: null };
 
 function ensureString(val) {
   if (val === null || val === undefined) return "";
@@ -317,7 +317,7 @@ window.commitChanges = function () {
 window.discardAllChanges = function () {
   // Notify FileMaker to close/cancel
   const scripts = window.FM_SCRIPTS || {
-    saveOrCancel: "WebViewer SaveOrCancel",
+    saveOrCancel: "Diff_SaveOrCancel",
   };
   const payload = { action: "cancel", type: appMeta.type || null, result: [] };
   if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
