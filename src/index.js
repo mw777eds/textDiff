@@ -290,14 +290,14 @@ window.loadWidget = function (payload) {
 window.loadWidgetExampleTwo = function () {
   window.loadWidget({
     original: [
-      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you?" },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." },
-      { PrimaryKey: "125", Title: "Closing",  Prompt: "Thanks and goodbye." }
+      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello,\nHow are you?\nIt's nice to see you." },
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Reminder:\nDon't forget the meeting today.\nThanks." },
+      { PrimaryKey: "125", Title: "Closing",  Prompt: "Closing:\nThanks and goodbye.\nTake care." }
     ],
     edited: [
-      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you doing today?" },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." },
-      { PrimaryKey: "125", Title: "Closing",  Prompt: "Thanks, and goodbye!" }
+      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello,\nHow are you doing today?\nIt's nice to see you." },
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Reminder:\nDon't forget the meeting today.\nThanks." },
+      { PrimaryKey: "125", Title: "Closing",  Prompt: "Closing:\nThanks, and goodbye!\nTake care." }
     ]
   });
 };
