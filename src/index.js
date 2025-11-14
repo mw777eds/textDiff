@@ -8,6 +8,9 @@ let currentPairs = [];
 // App-level metadata passed from FileMaker
 let appMeta = { title: 'Diffs', type: null };
 
+// Ordering state provided by FileMaker (or derived), includes temp keys for adds
+let orderState = { originalOrder: [], editedOrder: [] };
+
 function ensureString(val) {
   if (val === null || val === undefined) return "";
   return String(val);
@@ -82,28 +85,98 @@ function buildUnifiedDiff(original, edited, title) {
   ].join("\n");
 }
 
-function pairByIndex(originalArr, editedArr) {
-  const maxLen = Math.max(originalArr.length, editedArr.length);
+function pairByKeyWithOrder(originalArr, editedArr, originalOrder, editedOrder) {
+  const origMap = new Map();
+  const editMap = new Map();
+
+  for (const o of originalArr) {
+    const key = ensureString(o?.PrimaryKey || "");
+    if (key) origMap.set(key, o);
+  }
+  for (const e of editedArr) {
+    const key = ensureString(e?.PrimaryKey || "");
+    if (key) editMap.set(key, e);
+  }
+
+  const oOrder = Array.isArray(originalOrder) ? originalOrder.map(String) : [];
+  const eOrder = Array.isArray(editedOrder) ? editedOrder.map(String) : [];
+
+  // Start from edited order (shows inserts/moves)
+  const displayOrder = eOrder.slice();
+
+  // Re-insert removed keys (present in original, missing from edited) into a natural place
+  const editedSet = new Set(eOrder);
+  const removedInEdited = oOrder.filter((k) => !editedSet.has(k));
+  for (const rk of removedInEdited) {
+    // Find the next neighbor from original that still exists in displayOrder
+    const idxInOriginal = oOrder.indexOf(rk);
+    let anchorIndex = -1;
+    for (let j = idxInOriginal + 1; j < oOrder.length; j++) {
+      const neighbor = oOrder[j];
+      const foundAt = displayOrder.indexOf(neighbor);
+      if (foundAt !== -1) {
+        anchorIndex = foundAt;
+        break;
+      }
+    }
+    if (anchorIndex === -1) {
+      displayOrder.push(rk);
+    } else {
+      displayOrder.splice(anchorIndex, 0, rk);
+    }
+  }
+
+  // Build pairs following the merged display order
   const pairs = [];
-  for (let i = 0; i < maxLen; i++) {
-    const left = originalArr[i] || {};
-    const right = editedArr[i] || {};
-    const orig = ensureString(left.Body || "");
-    const edit = ensureString(right.Body || "");
+  for (let i = 0; i < displayOrder.length; i++) {
+    const key = displayOrder[i];
+    const left = origMap.get(key);
+    const right = editMap.get(key);
+
+    const origBody = ensureString(left?.Body || "");
+    const editBody = ensureString(right?.Body || "");
+    const origTitle = ensureString(left?.Title || "");
+    const editTitle = ensureString(right?.Title || "");
+
+    let kind = "updated";
+    if (!left && right) kind = "added";
+    else if (left && !right) kind = "removed";
+
+    const isUnchanged =
+      kind === "updated" && origBody === editBody && origTitle === editTitle;
+
+    const moved =
+      !!left &&
+      !!right &&
+      oOrder.indexOf(key) !== -1 &&
+      eOrder.indexOf(key) !== -1 &&
+      oOrder.indexOf(key) !== eOrder.indexOf(key);
+
     pairs.push({
-      primaryKey: ensureString(right.PrimaryKey || left.PrimaryKey || ""),
-      title: ensureString(right.Title || left.Title || `Item ${i + 1}`),
+      primaryKey: key,
+      pkIsTemp: key.startsWith("tmp_"),
+      inOriginal: !!left,
+      inEdited: !!right,
+      kind,
+      moved,
+      // Titles and bodies
+      originalTitle: origTitle,
+      editedTitle: editTitle,
+      title: editTitle || origTitle || `Item ${i + 1}`,
       // immutable baseline
-      initialOriginal: orig,
-      initialEdited: edit,
+      initialOriginal: origBody,
+      initialEdited: editBody,
+      initialOriginalTitle: origTitle,
+      initialEditedTitle: editTitle,
       // mutable working values used by the UI
-      original: orig,
-      edited: edit,
-      isUnchanged: orig === edit,
+      original: origBody,
+      edited: editBody,
+      isUnchanged,
       status: null, // "accepted" | "rejected" | null
-      snapshot: null // { original, edited, status }
+      snapshot: null // { status }
     });
   }
+
   return pairs;
 }
 
@@ -179,9 +252,9 @@ function updateStatusBadge(titleEl, pair) {
 
 function setControlsState(acceptBtn, rejectBtn, undoBtn, pair) {
   const resolved = pair.status === "accepted" || pair.status === "rejected";
-  const hideAcceptReject = pair.status === null && pair.isUnchanged === true;
+  const hideAcceptReject = pair.kind === "updated" && pair.status === null && pair.isUnchanged === true;
 
-  // Hide Accept/Reject when there are no changes; show them otherwise
+  // Hide Accept/Reject when there are no content changes on updated rows; show for added/removed or changed
   acceptBtn.style.display = hideAcceptReject ? "none" : "";
   rejectBtn.style.display = hideAcceptReject ? "none" : "";
 
@@ -219,7 +292,9 @@ function collectUnsavedChanges() {
 window.hasUnsavedChanges = function () {
   // 1) Rows that were different on load and are still undecided (no user action)
   const hasPendingDecisions = (currentPairs || []).some((p) => {
-    const baselineDiffers = ensureString(p.initialOriginal) !== ensureString(p.initialEdited);
+    const baselineDiffers =
+      ensureString(p.initialOriginal) !== ensureString(p.initialEdited) ||
+      ensureString(p.initialOriginalTitle || "") !== ensureString(p.initialEditedTitle || "");
     const untouched =
       ensureString(p.original) === ensureString(p.initialOriginal) &&
       ensureString(p.edited) === ensureString(p.initialEdited);
@@ -229,14 +304,19 @@ window.hasUnsavedChanges = function () {
 
   // 2) User typed edits but has not accepted/rejected yet
   const editsNotDecided = (currentPairs || []).some((p) => {
-    const editedChanged = ensureString(p.edited) !== ensureString(p.initialEdited);
+    const editedChanged =
+      ensureString(p.edited) !== ensureString(p.initialEdited) ||
+      ensureString(p.editedTitle || p.title || "") !== ensureString(p.initialEditedTitle || "");
     return editedChanged && p.status === null;
   });
 
   // 3) There are staged accept/reject decisions not yet saved
   const stagedDecisions = (currentPairs || []).some((p) => p.status !== null);
 
-  return hasPendingDecisions || editsNotDecided || stagedDecisions;
+  // 4) The final order differs from the original order
+  const orderChanged = !arraysEqual(computeFinalOrder(), orderState.originalOrder);
+
+  return hasPendingDecisions || editsNotDecided || stagedDecisions || orderChanged;
 };
 
 /**
@@ -251,21 +331,114 @@ window.getUnsavedChanges = function () {
  * Excludes rejected and unchanged rows.
  */
 function collectSaveResults() {
-  return (currentPairs || [])
-    .filter((p) => p.status === "accepted" && ensureString(p.edited) !== ensureString(p.initialOriginal))
-    .map((p) => ({
-      PrimaryKey: p.primaryKey,
-      Title: p.title,
-      Body: p.edited
-    }));
+  // Build action list based on decisions
+  const actions = [];
+  for (const p of currentPairs || []) {
+    if (p.status !== "accepted") continue;
+
+    if (p.kind === "added") {
+      const entry = {
+        action: "create",
+        Title: p.editedTitle || p.title || "",
+        Body: p.edited
+      };
+      if (p.pkIsTemp) entry.tempKey = p.primaryKey;
+      else entry.PrimaryKey = p.primaryKey;
+      actions.push(entry);
+      continue;
+    }
+
+    if (p.kind === "removed") {
+      actions.push({
+        action: "delete",
+        PrimaryKey: p.primaryKey
+      });
+      continue;
+    }
+
+    // updated
+    const bodyChanged = ensureString(p.edited) !== ensureString(p.initialOriginal);
+    const titleChanged = ensureString(p.editedTitle || p.title || "") !== ensureString(p.initialOriginalTitle || "");
+    if (bodyChanged || titleChanged) {
+      actions.push({
+        action: "update",
+        PrimaryKey: p.primaryKey,
+        Title: p.editedTitle || p.title || "",
+        Body: p.edited
+      });
+    }
+  }
+  return actions;
+}
+
+/**
+ * Compare two arrays shallowly for equality
+ */
+function arraysEqual(a, b) {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b)) return false;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Compute final order to persist on Save:
+ * - Start with editedOrder
+ * - Exclude added items that are not accepted
+ * - Reinsert removed items that are not accepted, near their original neighbors
+ */
+function computeFinalOrder() {
+  let order = orderState.editedOrder.slice();
+  const byKey = new Map((currentPairs || []).map((p) => [p.primaryKey, p]));
+  const inOrder = (k) => order.indexOf(k) !== -1;
+
+  // Exclude unaccepted additions
+  order = order.filter((k) => {
+    const p = byKey.get(k);
+    if (!p) return true;
+    if (p.kind === "added" && p.status !== "accepted") return false;
+    return true;
+  });
+
+  // Reinsert removed items unless accepted (accepted => delete)
+  const removedCandidates = orderState.originalOrder.filter((k) => !inOrder(k));
+  for (const rk of removedCandidates) {
+    const p = byKey.get(rk);
+    if (!p) continue;
+    if (p.kind === "removed" && p.status !== "accepted") {
+      // insert near next neighbor in original order
+      const idxInOriginal = orderState.originalOrder.indexOf(rk);
+      let anchorIndex = -1;
+      for (let j = idxInOriginal + 1; j < orderState.originalOrder.length; j++) {
+        const neighbor = orderState.originalOrder[j];
+        const foundAt = order.indexOf(neighbor);
+        if (foundAt !== -1) {
+          anchorIndex = foundAt;
+          break;
+        }
+      }
+      if (anchorIndex === -1) order.push(rk);
+      else order.splice(anchorIndex, 0, rk);
+    }
+  }
+
+  return order;
 }
 
 /**
  * Enable/disable global Save/Cancel buttons based on unsaved changes.
  */
 function updateGlobalButtons() {
-  // Enable Save only when there is something that will actually be saved
-  const needsSave = collectSaveResults().length > 0;
+  const actions = collectSaveResults();
+  const finalOrder = computeFinalOrder();
+  const orderChanged = !arraysEqual(finalOrder, orderState.originalOrder);
+
+  // Enable Save if there are actions or order changed
+  const needsSave = actions.length > 0 || orderChanged;
+
   const saveBtn = document.getElementById("save-changes");
   const cancelBtn = document.getElementById("cancel-changes");
   if (saveBtn) saveBtn.disabled = !needsSave;
@@ -280,8 +453,9 @@ function updateGlobalButtons() {
  * and call window.applyCommitResult(true|false) from FileMaker.
  */
 window.commitChanges = function () {
-  const result = collectSaveResults();
-  const payload = { action: "save", type: appMeta.type || null, result };
+  const actions = collectSaveResults();
+  const finalOrder = computeFinalOrder();
+  const payload = { action: "save", type: appMeta.type || null, result: actions, order: finalOrder };
 
   // Send to FileMaker using a single script for save/cancel
   const scripts = window.FM_SCRIPTS || {
@@ -293,21 +467,46 @@ window.commitChanges = function () {
     console.log("[FM callback] saveOrCancel (save):", payload);
   }
 
-  // Optimistically roll baseline forward ONLY for accepted rows we are saving
-  if (result.length > 0) {
-    currentPairs.forEach((p) => {
-      if (p.status === "accepted" && ensureString(p.edited) !== ensureString(p.initialOriginal)) {
-        // Database now matches the edited value
-        p.initialOriginal = p.edited;
-        p.initialEdited = p.edited;
-        p.original = p.edited;
+  // Optimistically roll baseline forward:
+  if (actions.length > 0 || !arraysEqual(finalOrder, orderState.originalOrder)) {
+    // Apply actions to local baseline
+    // 1) Remove accepted deletions
+    const deleteKeys = new Set(actions.filter(a => a.action === "delete").map(a => a.PrimaryKey));
+    let nextPairs = (currentPairs || []).filter(p => !deleteKeys.has(p.primaryKey));
+
+    // 2) For accepted creates and updates, roll original forward to edited
+    for (const p of nextPairs) {
+      if (p.status === "accepted") {
+        if (p.kind === "added" || p.kind === "updated") {
+          p.initialOriginal = p.edited;
+          p.initialEdited = p.edited;
+          p.original = p.edited;
+          // Titles
+          p.initialOriginalTitle = p.editedTitle || p.title || "";
+          p.initialEditedTitle = p.editedTitle || p.title || "";
+          p.originalTitle = p.editedTitle || p.title || "";
+          p.title = p.editedTitle || p.title || "";
+          p.kind = "updated";
+          p.isUnchanged = true;
+        }
       }
       // Clear transient UI state for all rows
       p.snapshot = null;
       p.status = null;
-      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
-    });
-    renderDiffBlocks(currentPairs);
+      p.isUnchanged = ensureString(p.original) === ensureString(p.edited) &&
+                       ensureString(p.originalTitle || "") === ensureString(p.editedTitle || p.title || "");
+    }
+
+    // 3) Reorder pairs according to finalOrder
+    const byKey = new Map(nextPairs.map(p => [p.primaryKey, p]));
+    nextPairs = finalOrder.map(k => byKey.get(k)).filter(Boolean);
+
+    // 4) Update order baseline
+    orderState.originalOrder = finalOrder.slice();
+    orderState.editedOrder = finalOrder.slice();
+
+    // 5) Re-render
+    renderDiffBlocks(nextPairs);
   }
 };
 
@@ -326,7 +525,7 @@ window.discardAllChanges = function () {
     console.log("[FM callback] saveOrCancel (cancel):", payload);
   }
 
-  // Locally discard any edits and decisions
+  // Locally discard any edits and decisions and restore order
   if (!currentPairs || currentPairs.length === 0) return;
   currentPairs.forEach((p) => {
     p.original = p.initialOriginal;
@@ -335,7 +534,15 @@ window.discardAllChanges = function () {
     p.status = null;
     p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
   });
-  renderDiffBlocks(currentPairs);
+
+  // Reset edited order back to original
+  orderState.editedOrder = orderState.originalOrder.slice();
+
+  // Reorder pairs to original baseline order
+  const byKey = new Map(currentPairs.map(p => [p.primaryKey, p]));
+  const sorted = orderState.originalOrder.map(k => byKey.get(k)).filter(Boolean);
+
+  renderDiffBlocks(sorted);
 };
 
 /**
@@ -625,7 +832,19 @@ window.loadWidget = function (payload) {
 
     const original = Array.isArray(data.original) ? data.original : [];
     const edited = Array.isArray(data.edited) ? data.edited : [];
-    const pairs = pairByIndex(original, edited);
+
+    // Establish orders (use provided or derive from arrays)
+    const oo = Array.isArray(data.originalOrder)
+      ? data.originalOrder.map(String)
+      : original.map((o) => ensureString(o?.PrimaryKey || ""));
+    const eo = Array.isArray(data.editedOrder)
+      ? data.editedOrder.map(String)
+      : edited.map((o) => ensureString(o?.PrimaryKey || ""));
+
+    orderState.originalOrder = oo.slice();
+    orderState.editedOrder = eo.slice();
+
+    const pairs = pairByKeyWithOrder(original, edited, oo, eo);
     renderDiffBlocks(pairs);
   } catch (err) {
     console.error("Failed to load widget data:", err);
