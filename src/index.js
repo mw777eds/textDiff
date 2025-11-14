@@ -217,7 +217,26 @@ function collectUnsavedChanges() {
  * Exposed to FileMaker: returns true if there are unsaved changes.
  */
 window.hasUnsavedChanges = function () {
-  return collectUnsavedChanges().length > 0;
+  // 1) Rows that were different on load and are still undecided (no user action)
+  const hasPendingDecisions = (currentPairs || []).some((p) => {
+    const baselineDiffers = ensureString(p.initialOriginal) !== ensureString(p.initialEdited);
+    const untouched =
+      ensureString(p.original) === ensureString(p.initialOriginal) &&
+      ensureString(p.edited) === ensureString(p.initialEdited);
+    const undecided = p.status === null;
+    return baselineDiffers && undecided && untouched;
+  });
+
+  // 2) User typed edits but has not accepted/rejected yet
+  const editsNotDecided = (currentPairs || []).some((p) => {
+    const editedChanged = ensureString(p.edited) !== ensureString(p.initialEdited);
+    return editedChanged && p.status === null;
+  });
+
+  // 3) There are staged accept/reject decisions not yet saved
+  const stagedDecisions = (currentPairs || []).some((p) => p.status !== null);
+
+  return hasPendingDecisions || editsNotDecided || stagedDecisions;
 };
 
 /**
@@ -233,11 +252,11 @@ window.getUnsavedChanges = function () {
  */
 function collectSaveResults() {
   return (currentPairs || [])
-    .filter((p) => p.status === "accepted" && ensureString(p.original) !== ensureString(p.initialOriginal))
+    .filter((p) => p.status === "accepted" && ensureString(p.edited) !== ensureString(p.initialOriginal))
     .map((p) => ({
       PrimaryKey: p.primaryKey,
       Title: p.title,
-      Prompt: p.original
+      Prompt: p.edited
     }));
 }
 
@@ -245,10 +264,11 @@ function collectSaveResults() {
  * Enable/disable global Save/Cancel buttons based on unsaved changes.
  */
 function updateGlobalButtons() {
-  const hasChanges = collectUnsavedChanges().length > 0;
+  // Enable Save only when there is something that will actually be saved
+  const needsSave = collectSaveResults().length > 0;
   const saveBtn = document.getElementById("save-changes");
   const cancelBtn = document.getElementById("cancel-changes");
-  if (saveBtn) saveBtn.disabled = !hasChanges;
+  if (saveBtn) saveBtn.disabled = !needsSave;
   // Cancel should always be available to close the window via FileMaker
   if (cancelBtn) cancelBtn.disabled = false;
 }
@@ -276,9 +296,11 @@ window.commitChanges = function () {
   // Optimistically roll baseline forward ONLY for accepted rows we are saving
   if (result.length > 0) {
     currentPairs.forEach((p) => {
-      if (p.status === "accepted" && ensureString(p.original) !== ensureString(p.initialOriginal)) {
-        p.initialOriginal = p.original;
+      if (p.status === "accepted" && ensureString(p.edited) !== ensureString(p.initialOriginal)) {
+        // Database now matches the edited value
+        p.initialOriginal = p.edited;
         p.initialEdited = p.edited;
+        p.original = p.edited;
       }
       // Clear transient UI state for all rows
       p.snapshot = null;
@@ -357,22 +379,19 @@ function renderDiffBlocks(pairs) {
     acceptBtn.textContent = "Accept";
     acceptBtn.addEventListener("click", () => {
       const p = currentPairs[i];
-      // snapshot pre-resolution state for Undo
-      p.snapshot = { original: p.original, edited: p.edited, status: p.status || null };
-      // Accept: merge edited into original
-      p.original = p.edited;
-      p.status = "accepted";
-      p.isUnchanged = true;
+      // Snapshot previous decision only (no value mutations in deferred model)
+      p.snapshot = { status: p.status || null };
 
-      renderOneDiff(content, p);
-      // collapse after resolving
+      // Accept without mutating original/edited; defer the change to Save
+      p.status = "accepted";
+
+      // Collapse after resolving
       content.style.display = "none";
       block.classList.add("viewed");
       viewBtn.textContent = "Show";
 
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
-      updateGlobalButtons();
       updateGlobalButtons();
 
       // deferred commit: will send to FileMaker on Save
@@ -383,15 +402,13 @@ function renderDiffBlocks(pairs) {
     rejectBtn.textContent = "Reject";
     rejectBtn.addEventListener("click", () => {
       const p = currentPairs[i];
-      // snapshot pre-resolution state for Undo
-      p.snapshot = { original: p.original, edited: p.edited, status: p.status || null };
-      // Reject: discard edit by making edited equal original
-      p.edited = p.original;
-      p.status = "rejected";
-      p.isUnchanged = true;
+      // Snapshot previous decision only (no value mutations in deferred model)
+      p.snapshot = { status: p.status || null };
 
-      renderOneDiff(content, p);
-      // collapse after resolving
+      // Reject without mutating original/edited; just mark decision
+      p.status = "rejected";
+
+      // Collapse after resolving
       content.style.display = "none";
       block.classList.add("viewed");
       viewBtn.textContent = "Show";
@@ -424,15 +441,13 @@ function renderDiffBlocks(pairs) {
       const p = currentPairs[i];
       if (!p.snapshot) return;
       const snap = p.snapshot;
-      p.original = snap.original;
-      p.edited = snap.edited;
+
+      // Restore previous decision (values were never mutated)
       p.status = snap.status || null;
       p.snapshot = null;
-      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
-
-      renderOneDiff(content, p);
 
       // Expand if changed, collapse if unchanged
+      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
       if (p.isUnchanged) {
         content.style.display = "none";
         block.classList.add("viewed");
@@ -445,6 +460,7 @@ function renderDiffBlocks(pairs) {
 
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+      updateGlobalButtons();
     });
 
     controls.appendChild(acceptBtn);
