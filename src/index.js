@@ -176,8 +176,16 @@ function updateStatusBadge(titleEl, pair) {
 
 function setControlsState(acceptBtn, rejectBtn, undoBtn, pair) {
   const resolved = pair.status === "accepted" || pair.status === "rejected";
+  const hideAcceptReject = pair.status === null && pair.isUnchanged === true;
+
+  // Hide Accept/Reject when there are no changes; show them otherwise
+  acceptBtn.style.display = hideAcceptReject ? "none" : "";
+  rejectBtn.style.display = hideAcceptReject ? "none" : "";
+
+  // If resolved (accepted/rejected), keep buttons visible but disabled
   acceptBtn.disabled = resolved;
   rejectBtn.disabled = resolved;
+
   if (undoBtn) undoBtn.style.display = resolved ? "" : "none";
 }
 
