@@ -1,13 +1,15 @@
-import { sampleData } from "./sampleData";
-const btn = document.querySelector("button");
+/**
+ * Entry point for the app/widget.
+ * Keep this minimal; build features incrementally.
+ */
 
-// the JS button
-btn.onclick = function () {
-  console.log("You ran some JavaScript");
-  alert("You ran some JavaScript");
-};
+function init() {
+  console.log("App initialized");
+}
 
-// this funciton is called by FileMaker.
+document.addEventListener("DOMContentLoaded", init);
+
+// This function can be called by FileMaker to initialize or pass data.
 window.loadWidget = function () {
-  console.log("FileMaker called this function");
+  console.log("FileMaker called loadWidget");
 };
