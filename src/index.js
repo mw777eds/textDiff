@@ -64,11 +64,14 @@ function pairByIndex(originalArr, editedArr) {
   for (let i = 0; i < maxLen; i++) {
     const left = originalArr[i] || {};
     const right = editedArr[i] || {};
+    const orig = ensureString(left.Prompt || "");
+    const edit = ensureString(right.Prompt || "");
     pairs.push({
       primaryKey: ensureString(right.PrimaryKey || left.PrimaryKey || ""),
       title: ensureString(right.Title || left.Title || `Prompt ${i + 1}`),
-      original: ensureString(left.Prompt || ""),
-      edited: ensureString(right.Prompt || "")
+      original: orig,
+      edited: edit,
+      isUnchanged: orig === edit
     });
   }
   return pairs;
@@ -164,9 +167,21 @@ function renderDiffBlocks(pairs) {
       textarea.value = currentPairs[i].edited;
     });
 
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.textContent = "Hide";
+
     controls.appendChild(acceptBtn);
     controls.appendChild(rejectBtn);
     controls.appendChild(editBtn);
+    controls.appendChild(viewBtn);
+
+    if (pair.isUnchanged) {
+      const badge = document.createElement("span");
+      badge.className = "no-change-badge";
+      badge.textContent = "No changes";
+      titleEl.appendChild(badge);
+    }
 
     header.appendChild(titleEl);
     header.appendChild(controls);
@@ -208,6 +223,24 @@ function renderDiffBlocks(pairs) {
     // Diff content area
     const content = document.createElement("div");
     content.className = "diff-content";
+
+    // Toggle visibility of diff content
+    viewBtn.addEventListener("click", () => {
+      const isHidden = content.style.display === "none";
+      content.style.display = isHidden ? "" : "none";
+      viewBtn.textContent = isHidden ? "Hide" : "Show";
+      if (isHidden) {
+        block.classList.remove("viewed");
+      } else {
+        block.classList.add("viewed");
+      }
+    });
+
+    if (pair.isUnchanged) {
+      content.style.display = "none";
+      block.classList.add("viewed");
+      viewBtn.textContent = "Show";
+    }
 
     block.appendChild(header);
     block.appendChild(editor);
@@ -257,7 +290,7 @@ window.loadWidgetExampleTwo = function () {
     ],
     edited: [
       { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you doing today?" },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the 3 PM meeting today." }
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." }
     ]
   });
 };
