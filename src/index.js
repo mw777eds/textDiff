@@ -618,7 +618,7 @@ window.loadWidget = function (payload) {
   try {
     const data = typeof payload === "string" ? JSON.parse(payload) : payload || {};
     // Title and Type from FileMaker
-    appMeta.title = ensureString(data.title || "Prompt Diffs");
+    appMeta.title = ensureString(data.title || "Load Text to Diff");
     appMeta.type = data.type != null ? data.type : null;
     const headerTitleEl = document.querySelector(".topbar h1");
     if (headerTitleEl) headerTitleEl.textContent = appMeta.title;
