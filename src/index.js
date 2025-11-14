@@ -595,10 +595,6 @@ function init() {
     container.id = "diff-container";
     app.appendChild(container);
   }
-  const btn = document.getElementById("run-example");
-  if (btn && typeof window.loadWidgetExampleTwo === "function") {
-    btn.addEventListener("click", () => window.loadWidgetExampleTwo());
-  }
 
   const saveBtn = document.getElementById("save-changes");
   if (saveBtn) {
@@ -636,19 +632,3 @@ window.loadWidget = function (payload) {
   }
 };
 
-window.loadWidgetExampleTwo = function () {
-  window.loadWidget({
-    title: "Prompt Diffs",
-    type: "Prompt",
-    original: [
-      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello,\nHow are you?\nIt's nice to see you." },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Reminder:\nDon't forget the meeting today.\nThanks." },
-      { PrimaryKey: "125", Title: "Closing",  Prompt: "Closing:\nThanks and goodbye.\nTake care." }
-    ],
-    edited: [
-      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello,\nHow are you doing today?\nIt's nice to see you." },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Reminder:\nDon't forget the meeting today.\nThanks." },
-      { PrimaryKey: "125", Title: "Closing",  Prompt: "Closing:\nThanks, and goodbye!\nTake care." }
-    ]
-  });
-};
