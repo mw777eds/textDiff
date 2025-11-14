@@ -21,26 +21,36 @@ function ensureTrailingNewline(text) {
 
 function buildUnifiedDiff(original, edited, title) {
   const file = sanitizeTitle(title || "Untitled");
-  const orig = ensureTrailingNewline(ensureString(original));
-  const edit = ensureTrailingNewline(ensureString(edited));
 
-  const minusLines = orig
-    .split("\n")
-    .filter((l, idx, arr) => !(idx === arr.length - 1 && l === ""))
-    .map((l) => `-${l}`);
-  const plusLines = edit
-    .split("\n")
-    .filter((l, idx, arr) => !(idx === arr.length - 1 && l === ""))
-    .map((l) => `+${l}`);
+  const oStr = ensureString(original);
+  const eStr = ensureString(edited);
+
+  // Split into lines and drop trailing sentinel empty line (from final newline)
+  let oArr = oStr.split("\n");
+  if (oArr.length && oArr[oArr.length - 1] === "") oArr.pop();
+
+  let eArr = eStr.split("\n");
+  if (eArr.length && eArr[eArr.length - 1] === "") eArr.pop();
+
+  const oldCount = oArr.length;
+  const newCount = eArr.length;
+  const oldStart = oldCount ? 1 : 0;
+  const newStart = newCount ? 1 : 0;
+
+  const minusLines = oArr.map((l) => `-${l}`);
+  const plusLines = eArr.map((l) => `+${l}`);
+
+  // Proper unified diff hunk header with ranges
+  const hunk = `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`;
 
   const diff = [
     `diff --git a/${file} b/${file}`,
     `--- a/${file}`,
     `+++ b/${file}`,
-    `@@`,
+    hunk,
     ...minusLines,
     ...plusLines,
-    "" // ensure final newline
+    "" // final newline
   ].join("\n");
 
   return diff;
