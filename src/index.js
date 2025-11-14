@@ -1,6 +1,6 @@
 /**
  * Entry point for the FileMaker Web Viewer diff UI.
- * Renders independent side-by-side, word-level diffs per prompt using diff2html.
+ * Renders independent side-by-side, word-level diffs per item using diff2html.
  */
 
 let currentPairs = [];
@@ -88,11 +88,11 @@ function pairByIndex(originalArr, editedArr) {
   for (let i = 0; i < maxLen; i++) {
     const left = originalArr[i] || {};
     const right = editedArr[i] || {};
-    const orig = ensureString(left.Prompt || "");
-    const edit = ensureString(right.Prompt || "");
+    const orig = ensureString(left.Body || "");
+    const edit = ensureString(right.Body || "");
     pairs.push({
       primaryKey: ensureString(right.PrimaryKey || left.PrimaryKey || ""),
-      title: ensureString(right.Title || left.Title || `Prompt ${i + 1}`),
+      title: ensureString(right.Title || left.Title || `Item ${i + 1}`),
       // immutable baseline
       initialOriginal: orig,
       initialEdited: edit,
@@ -136,7 +136,7 @@ function sendToFileMaker(action, pair, chosenText) {
     action,
     PrimaryKey: pair.primaryKey,
     Title: pair.title,
-    Prompt: ensureString(chosenText)
+    Body: ensureString(chosenText)
   };
 
   const scripts = window.FM_SCRIPTS || {
@@ -256,7 +256,7 @@ function collectSaveResults() {
     .map((p) => ({
       PrimaryKey: p.primaryKey,
       Title: p.title,
-      Prompt: p.edited
+      Body: p.edited
     }));
 }
 
