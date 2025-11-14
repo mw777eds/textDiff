@@ -225,6 +225,20 @@ window.getUnsavedChanges = function () {
 };
 
 /**
+ * Collect rows to save: only accepted changes that actually modify the original
+ * Excludes rejected and unchanged rows.
+ */
+function collectSaveResults() {
+  return (currentPairs || [])
+    .filter((p) => p.status === "accepted" && ensureString(p.original) !== ensureString(p.initialOriginal))
+    .map((p) => ({
+      PrimaryKey: p.primaryKey,
+      Title: p.title,
+      Prompt: p.original
+    }));
+}
+
+/**
  * Enable/disable global Save/Cancel buttons based on unsaved changes.
  */
 function updateGlobalButtons() {
@@ -232,7 +246,8 @@ function updateGlobalButtons() {
   const saveBtn = document.getElementById("save-changes");
   const cancelBtn = document.getElementById("cancel-changes");
   if (saveBtn) saveBtn.disabled = !hasChanges;
-  if (cancelBtn) cancelBtn.disabled = !hasChanges;
+  // Cancel should always be available to close the window via FileMaker
+  if (cancelBtn) cancelBtn.disabled = false;
 }
 
 /**
@@ -242,24 +257,27 @@ function updateGlobalButtons() {
  * and call window.applyCommitResult(true|false) from FileMaker.
  */
 window.commitChanges = function () {
-  const changes = collectUnsavedChanges();
-  const payload = { changes };
+  const result = collectSaveResults();
+  const payload = { action: "save", result };
 
-  // Send to FileMaker
+  // Send to FileMaker using a single script for save/cancel
   const scripts = window.FM_SCRIPTS || {
-    commit: "WebViewer Commit Prompt Changes",
+    saveOrCancel: "WebViewer SaveOrCancel",
   };
   if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
-    window.FileMaker.PerformScript(scripts.commit, JSON.stringify(payload));
+    window.FileMaker.PerformScript(scripts.saveOrCancel, JSON.stringify(payload));
   } else {
-    console.log("[FM callback] commit:", payload);
+    console.log("[FM callback] saveOrCancel (save):", payload);
   }
 
-  // Optimistically roll baseline forward
-  if (changes.length > 0) {
+  // Optimistically roll baseline forward ONLY for accepted rows we are saving
+  if (result.length > 0) {
     currentPairs.forEach((p) => {
-      p.initialOriginal = p.original;
-      p.initialEdited = p.edited;
+      if (p.status === "accepted" && ensureString(p.original) !== ensureString(p.initialOriginal)) {
+        p.initialOriginal = p.original;
+        p.initialEdited = p.edited;
+      }
+      // Clear transient UI state for all rows
       p.snapshot = null;
       p.status = null;
       p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
@@ -272,6 +290,18 @@ window.commitChanges = function () {
  * Cancel: discard all local changes and restore from baseline.
  */
 window.discardAllChanges = function () {
+  // Notify FileMaker to close/cancel
+  const scripts = window.FM_SCRIPTS || {
+    saveOrCancel: "WebViewer SaveOrCancel",
+  };
+  const payload = { action: "cancel", result: [] };
+  if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
+    window.FileMaker.PerformScript(scripts.saveOrCancel, JSON.stringify(payload));
+  } else {
+    console.log("[FM callback] saveOrCancel (cancel):", payload);
+  }
+
+  // Locally discard any edits and decisions
   if (!currentPairs || currentPairs.length === 0) return;
   currentPairs.forEach((p) => {
     p.original = p.initialOriginal;
