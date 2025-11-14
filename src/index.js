@@ -233,8 +233,8 @@ function renderDiffBlocks(pairs) {
     const content = document.createElement("div");
     content.className = "diff-content";
 
-    // Toggle visibility of diff content
-    viewBtn.addEventListener("click", () => {
+    // Toggle visibility of diff content (shared)
+    function toggleVisibility() {
       const isHidden = content.style.display === "none";
       content.style.display = isHidden ? "" : "none";
       viewBtn.textContent = isHidden ? "Hide" : "Show";
@@ -243,6 +243,12 @@ function renderDiffBlocks(pairs) {
       } else {
         block.classList.add("viewed");
       }
+    }
+    viewBtn.addEventListener("click", toggleVisibility);
+    header.addEventListener("click", (e) => {
+      // Ignore clicks that originate from the controls area/buttons
+      if (e.target && e.target.closest && e.target.closest(".diff-controls")) return;
+      toggleVisibility();
     });
 
     block.appendChild(header);
