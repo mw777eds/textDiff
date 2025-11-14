@@ -26,6 +26,22 @@ function buildUnifiedDiff(original, edited, title) {
   const oStr = ensureString(original);
   const eStr = ensureString(edited);
 
+  // If identical, emit a context-only hunk so both panes show the text
+  if (oStr === eStr) {
+    const lines = oStr.split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    const count = lines.length;
+    const start = count ? 1 : 0;
+    const hunk = `@@ -${start},${count} +${start},${count} @@`;
+    return [
+      `--- a/${file}`,
+      `+++ b/${file}`,
+      hunk,
+      ...lines.map((l) => ` ${l}`),
+      ""
+    ].join("\n");
+  }
+
   const DiffLib = window.Diff || window.JsDiff;
   if (DiffLib && typeof DiffLib.createTwoFilesPatch === "function") {
     // Include neutral context lines so unchanged lines are not colored
@@ -40,7 +56,7 @@ function buildUnifiedDiff(original, edited, title) {
     );
   }
 
-  // Fallback if JsDiff is unavailable (will color all lines as changed)
+  // Fallback if diff lib is unavailable (will color all lines as changed)
   const oArr = oStr.split("\n");
   if (oArr.length && oArr[oArr.length - 1] === "") oArr.pop();
   const eArr = eStr.split("\n");
