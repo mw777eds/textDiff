@@ -5,6 +5,9 @@
 
 let currentPairs = [];
 
+// App-level metadata passed from FileMaker
+let appMeta = { title: 'Prompt Diffs', type: null };
+
 function ensureString(val) {
   if (val === null || val === undefined) return "";
   return String(val);
@@ -258,7 +261,7 @@ function updateGlobalButtons() {
  */
 window.commitChanges = function () {
   const result = collectSaveResults();
-  const payload = { action: "save", result };
+  const payload = { action: "save", type: appMeta.type || null, result };
 
   // Send to FileMaker using a single script for save/cancel
   const scripts = window.FM_SCRIPTS || {
@@ -294,7 +297,7 @@ window.discardAllChanges = function () {
   const scripts = window.FM_SCRIPTS || {
     saveOrCancel: "WebViewer SaveOrCancel",
   };
-  const payload = { action: "cancel", result: [] };
+  const payload = { action: "cancel", type: appMeta.type || null, result: [] };
   if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
     window.FileMaker.PerformScript(scripts.saveOrCancel, JSON.stringify(payload));
   } else {
@@ -602,6 +605,12 @@ document.addEventListener("DOMContentLoaded", init);
 window.loadWidget = function (payload) {
   try {
     const data = typeof payload === "string" ? JSON.parse(payload) : payload || {};
+    // Title and Type from FileMaker
+    appMeta.title = ensureString(data.title || "Prompt Diffs");
+    appMeta.type = data.type != null ? data.type : null;
+    const headerTitleEl = document.querySelector(".topbar h1");
+    if (headerTitleEl) headerTitleEl.textContent = appMeta.title;
+
     const original = Array.isArray(data.original) ? data.original : [];
     const edited = Array.isArray(data.edited) ? data.edited : [];
     const pairs = pairByIndex(original, edited);
@@ -613,6 +622,8 @@ window.loadWidget = function (payload) {
 
 window.loadWidgetExampleTwo = function () {
   window.loadWidget({
+    title: "Prompt Diffs",
+    type: "Prompt",
     original: [
       { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello,\nHow are you?\nIt's nice to see you." },
       { PrimaryKey: "124", Title: "Reminder", Prompt: "Reminder:\nDon't forget the meeting today.\nThanks." },
