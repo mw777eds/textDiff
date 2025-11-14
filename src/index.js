@@ -94,7 +94,11 @@ function renderOneDiff(targetElem, pair) {
     fileContentToggle: true
   });
 
-  ui.draw();
+  try {
+    ui.draw();
+  } catch (e) {
+    console.error("Diff2HtmlUI draw failed:", e, { title: pair.title, pk: pair.primaryKey });
+  }
 }
 
 function sendToFileMaker(action, pair, chosenText) {
@@ -236,18 +240,19 @@ function renderDiffBlocks(pairs) {
       }
     });
 
-    if (pair.isUnchanged) {
-      content.style.display = "none";
-      block.classList.add("viewed");
-      viewBtn.textContent = "Show";
-    }
-
     block.appendChild(header);
     block.appendChild(editor);
     block.appendChild(content);
     container.appendChild(block);
 
+    // Render first so diff2html can measure, then collapse if unchanged
     renderOneDiff(content, pair);
+
+    if (pair.isUnchanged) {
+      content.style.display = "none";
+      block.classList.add("viewed");
+      viewBtn.textContent = "Show";
+    }
   });
 }
 
@@ -286,11 +291,13 @@ window.loadWidgetExampleTwo = function () {
   window.loadWidget({
     original: [
       { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you?" },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." }
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." },
+      { PrimaryKey: "125", Title: "Closing",  Prompt: "Thanks and goodbye." }
     ],
     edited: [
       { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you doing today?" },
-      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." }
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." },
+      { PrimaryKey: "125", Title: "Closing",  Prompt: "Thanks, and goodbye!" }
     ]
   });
 };
