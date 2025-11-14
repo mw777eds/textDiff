@@ -225,6 +225,17 @@ window.getUnsavedChanges = function () {
 };
 
 /**
+ * Enable/disable global Save/Cancel buttons based on unsaved changes.
+ */
+function updateGlobalButtons() {
+  const hasChanges = collectUnsavedChanges().length > 0;
+  const saveBtn = document.getElementById("save-changes");
+  const cancelBtn = document.getElementById("cancel-changes");
+  if (saveBtn) saveBtn.disabled = !hasChanges;
+  if (cancelBtn) cancelBtn.disabled = !hasChanges;
+}
+
+/**
  * Save: send all unsaved changes to FileMaker in a single batch.
  * After sending, we optimistically roll the baseline forward.
  * If you prefer to wait for FM confirmation, remove the optimistic section
@@ -328,6 +339,8 @@ function renderDiffBlocks(pairs) {
 
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+      updateGlobalButtons();
+      updateGlobalButtons();
 
       // deferred commit: will send to FileMaker on Save
     });
@@ -352,6 +365,7 @@ function renderDiffBlocks(pairs) {
 
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+      updateGlobalButtons();
 
       // deferred commit: will send to FileMaker on Save
     });
@@ -466,6 +480,8 @@ function renderDiffBlocks(pairs) {
       // Auto-close editor after applying
       editor.style.display = "none";
       editBtn.textContent = "Edit";
+
+      updateGlobalButtons();
     });
 
     const cancelBtn = document.createElement("button");
@@ -519,6 +535,7 @@ function renderDiffBlocks(pairs) {
       viewBtn.textContent = "Show";
     }
   });
+  updateGlobalButtons();
 }
 
 function init() {
@@ -545,6 +562,7 @@ function init() {
   }
 
   console.log("Diff UI initialized");
+  updateGlobalButtons();
 }
 
 document.addEventListener("DOMContentLoaded", init);
