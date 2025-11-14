@@ -83,7 +83,7 @@ function renderOneDiff(targetElem, pair) {
 
   // Diff2HtmlUI is provided by the CDN script include on window
   const ui = new window.Diff2HtmlUI(targetElem, diffString, {
-    drawFileList: true,
+    drawFileList: false,
     matching: "words",
     outputFormat: "side-by-side",
     synchronisedScroll: true,
@@ -91,7 +91,7 @@ function renderOneDiff(targetElem, pair) {
     stickyFileHeaders: true,
     fileListToggle: false,
     fileListStartVisible: false,
-    fileContentToggle: true
+    fileContentToggle: false
   });
 
   try {
