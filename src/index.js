@@ -181,6 +181,101 @@ function setControlsState(acceptBtn, rejectBtn, undoBtn, pair) {
   if (undoBtn) undoBtn.style.display = resolved ? "" : "none";
 }
 
+/**
+ * Collect rows that differ from their initial (baseline) values
+ * or have a non-null status (accepted/rejected).
+ */
+function collectUnsavedChanges() {
+  return (currentPairs || [])
+    .filter((p) => {
+      const originalChanged = ensureString(p.original) !== ensureString(p.initialOriginal);
+      const editedChanged = ensureString(p.edited) !== ensureString(p.initialEdited);
+      const statusSet = p.status !== null;
+      return originalChanged || editedChanged || statusSet;
+    })
+    .map((p) => ({
+      PrimaryKey: p.primaryKey,
+      Title: p.title,
+      original: p.original,
+      edited: p.edited,
+      status: p.status,
+    }));
+}
+
+/**
+ * Exposed to FileMaker: returns true if there are unsaved changes.
+ */
+window.hasUnsavedChanges = function () {
+  return collectUnsavedChanges().length > 0;
+};
+
+/**
+ * Optional helper for debugging or advanced workflows.
+ */
+window.getUnsavedChanges = function () {
+  return collectUnsavedChanges();
+};
+
+/**
+ * Save: send all unsaved changes to FileMaker in a single batch.
+ * After sending, we optimistically roll the baseline forward.
+ * If you prefer to wait for FM confirmation, remove the optimistic section
+ * and call window.applyCommitResult(true|false) from FileMaker.
+ */
+window.commitChanges = function () {
+  const changes = collectUnsavedChanges();
+  const payload = { changes };
+
+  // Send to FileMaker
+  const scripts = window.FM_SCRIPTS || {
+    commit: "WebViewer Commit Prompt Changes",
+  };
+  if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
+    window.FileMaker.PerformScript(scripts.commit, JSON.stringify(payload));
+  } else {
+    console.log("[FM callback] commit:", payload);
+  }
+
+  // Optimistically roll baseline forward
+  if (changes.length > 0) {
+    currentPairs.forEach((p) => {
+      p.initialOriginal = p.original;
+      p.initialEdited = p.edited;
+      p.snapshot = null;
+      p.status = null;
+      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
+    });
+    renderDiffBlocks(currentPairs);
+  }
+};
+
+/**
+ * Cancel: discard all local changes and restore from baseline.
+ */
+window.discardAllChanges = function () {
+  if (!currentPairs || currentPairs.length === 0) return;
+  currentPairs.forEach((p) => {
+    p.original = p.initialOriginal;
+    p.edited = p.initialEdited;
+    p.snapshot = null;
+    p.status = null;
+    p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
+  });
+  renderDiffBlocks(currentPairs);
+};
+
+/**
+ * Optional: FileMaker can call this after applying the commit.
+ * If success is false, you could reload from FM or keep current state.
+ */
+window.applyCommitResult = function (success) {
+  if (!success) {
+    console.warn("Commit failed - state left unchanged for user to retry.");
+    return;
+  }
+  // On success we already rolled baseline optimistically in commitChanges.
+};
+
 function renderDiffBlocks(pairs) {
   currentPairs = pairs.slice();
 
@@ -226,8 +321,7 @@ function renderDiffBlocks(pairs) {
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
 
-      // notify FileMaker
-      sendToFileMaker("accept", p, p.edited);
+      // deferred commit: will send to FileMaker on Save
     });
 
     const rejectBtn = document.createElement("button");
@@ -251,8 +345,7 @@ function renderDiffBlocks(pairs) {
       updateStatusBadge(titleEl, p);
       setControlsState(acceptBtn, rejectBtn, undoBtn, p);
 
-      // notify FileMaker
-      sendToFileMaker("reject", p, p.original);
+      // deferred commit: will send to FileMaker on Save
     });
 
     const editBtn = document.createElement("button");
@@ -432,6 +525,17 @@ function init() {
   if (btn && typeof window.loadWidgetExampleTwo === "function") {
     btn.addEventListener("click", () => window.loadWidgetExampleTwo());
   }
+
+  const saveBtn = document.getElementById("save-changes");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", () => window.commitChanges());
+  }
+
+  const cancelBtn = document.getElementById("cancel-changes");
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => window.discardAllChanges());
+  }
+
   console.log("Diff UI initialized");
 }
 

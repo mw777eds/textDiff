@@ -8,8 +8,14 @@
   </head>
   <body>
     <div id="app">
-      <h1>Prompt Diffs</h1>
-      <button id="run-example" type="button">Run Example</button>
+      <div class="topbar">
+        <h1>Prompt Diffs</h1>
+        <div class="actions">
+          <button id="run-example" type="button">Run Example</button>
+          <button id="save-changes" type="button">Save</button>
+          <button id="cancel-changes" type="button">Cancel</button>
+        </div>
+      </div>
       <div id="diff-container"></div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/diff@5/dist/diff.min.js"></script>

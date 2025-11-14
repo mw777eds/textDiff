@@ -109,3 +109,16 @@ h1 {
 .d2h-file-name-wrapper {
   display: none !important;
 }
+
+/* Top bar with right-aligned actions */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.topbar .actions button {
+  margin-left: 6px;
+}
