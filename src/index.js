@@ -26,9 +26,10 @@ function buildUnifiedDiff(original, edited, title) {
   const oStr = ensureString(original);
   const eStr = ensureString(edited);
 
-  if (window.JsDiff && typeof window.JsDiff.createTwoFilesPatch === "function") {
+  const DiffLib = window.Diff || window.JsDiff;
+  if (DiffLib && typeof DiffLib.createTwoFilesPatch === "function") {
     // Include neutral context lines so unchanged lines are not colored
-    return window.JsDiff.createTwoFilesPatch(
+    return DiffLib.createTwoFilesPatch(
       `a/${file}`,
       `b/${file}`,
       oStr,
