@@ -3,6 +3,8 @@
  * Renders independent side-by-side, word-level diffs per prompt using diff2html.
  */
 
+let currentPairs = [];
+
 function ensureString(val) {
   if (val === null || val === undefined) return "";
   return String(val);
@@ -63,6 +65,7 @@ function pairByIndex(originalArr, editedArr) {
     const left = originalArr[i] || {};
     const right = editedArr[i] || {};
     pairs.push({
+      primaryKey: ensureString(right.PrimaryKey || left.PrimaryKey || ""),
       title: ensureString(right.Title || left.Title || `Prompt ${i + 1}`),
       original: ensureString(left.Prompt || ""),
       edited: ensureString(right.Prompt || "")
@@ -71,34 +74,147 @@ function pairByIndex(originalArr, editedArr) {
   return pairs;
 }
 
+function renderOneDiff(targetElem, pair) {
+  targetElem.innerHTML = "";
+  const diffString = buildUnifiedDiff(pair.original, pair.edited, pair.title);
+
+  // Diff2HtmlUI is provided by the CDN script include on window
+  const ui = new window.Diff2HtmlUI(targetElem, diffString, {
+    drawFileList: true,
+    matching: "words",
+    outputFormat: "side-by-side",
+    synchronisedScroll: true,
+    highlight: false,
+    stickyFileHeaders: true,
+    fileListToggle: false,
+    fileListStartVisible: false,
+    fileContentToggle: true
+  });
+
+  ui.draw();
+}
+
+function sendToFileMaker(action, pair, chosenText) {
+  const payload = {
+    action,
+    PrimaryKey: pair.primaryKey,
+    Title: pair.title,
+    Prompt: ensureString(chosenText)
+  };
+
+  const scripts = window.FM_SCRIPTS || {
+    accept: "WebViewer Accept Prompt Changes",
+    reject: "WebViewer Reject Prompt Changes"
+  };
+  const scriptName = action === "accept" ? scripts.accept : scripts.reject;
+
+  if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
+    window.FileMaker.PerformScript(scriptName, JSON.stringify(payload));
+  } else {
+    console.log(`[FM callback] ${scriptName}:`, payload);
+  }
+}
+
 function renderDiffBlocks(pairs) {
+  currentPairs = pairs.slice();
+
   const container = document.getElementById("diff-container");
   if (!container) return;
 
   container.innerHTML = "";
 
   pairs.forEach((pair, i) => {
-    const div = document.createElement("div");
-    div.id = `diff-${i}`;
-    div.className = "diff-block";
-    container.appendChild(div);
+    const block = document.createElement("div");
+    block.className = "diff-block";
+    block.dataset.index = String(i);
 
-    const diffString = buildUnifiedDiff(pair.original, pair.edited, pair.title);
+    // Header with title and controls
+    const header = document.createElement("div");
+    header.className = "diff-header";
 
-    // Diff2HtmlUI is provided by the CDN script include on window
-    const ui = new window.Diff2HtmlUI(div, diffString, {
-      drawFileList: true,
-      matching: "words",
-      outputFormat: "side-by-side",
-      synchronisedScroll: true,
-      highlight: false,
-      stickyFileHeaders: true,
-      fileListToggle: false,
-      fileListStartVisible: false,
-      fileContentToggle: true
+    const titleEl = document.createElement("div");
+    titleEl.className = "diff-title";
+    titleEl.textContent = pair.title;
+
+    const controls = document.createElement("div");
+    controls.className = "diff-controls";
+
+    const acceptBtn = document.createElement("button");
+    acceptBtn.type = "button";
+    acceptBtn.textContent = "Accept";
+    acceptBtn.addEventListener("click", () => {
+      const p = currentPairs[i];
+      sendToFileMaker("accept", p, p.edited);
     });
 
-    ui.draw();
+    const rejectBtn = document.createElement("button");
+    rejectBtn.type = "button";
+    rejectBtn.textContent = "Reject";
+    rejectBtn.addEventListener("click", () => {
+      const p = currentPairs[i];
+      sendToFileMaker("reject", p, p.original);
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      editor.style.display = editor.style.display === "none" ? "block" : "none";
+      editBtn.textContent = editor.style.display === "none" ? "Edit" : "Hide Editor";
+      textarea.value = currentPairs[i].edited;
+    });
+
+    controls.appendChild(acceptBtn);
+    controls.appendChild(rejectBtn);
+    controls.appendChild(editBtn);
+
+    header.appendChild(titleEl);
+    header.appendChild(controls);
+
+    // Editor area (hidden by default)
+    const editor = document.createElement("div");
+    editor.className = "editor";
+    editor.style.display = "none";
+
+    const textarea = document.createElement("textarea");
+    textarea.placeholder = "Edit the right-side (edited) text...";
+
+    const editorActions = document.createElement("div");
+    editorActions.className = "editor-actions";
+
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.textContent = "Update Preview";
+    applyBtn.addEventListener("click", () => {
+      currentPairs[i].edited = textarea.value;
+      renderOneDiff(content, currentPairs[i]);
+    });
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.addEventListener("click", () => {
+      editor.style.display = "none";
+      editBtn.textContent = "Edit";
+      textarea.value = currentPairs[i].edited;
+    });
+
+    editorActions.appendChild(applyBtn);
+    editorActions.appendChild(cancelBtn);
+
+    editor.appendChild(textarea);
+    editor.appendChild(editorActions);
+
+    // Diff content area
+    const content = document.createElement("div");
+    content.className = "diff-content";
+
+    block.appendChild(header);
+    block.appendChild(editor);
+    block.appendChild(content);
+    container.appendChild(block);
+
+    renderOneDiff(content, pair);
   });
 }
 
@@ -136,12 +252,12 @@ window.loadWidget = function (payload) {
 window.loadWidgetExampleTwo = function () {
   window.loadWidget({
     original: [
-      { Title: "Greeting", Prompt: "Hello, how are you?" },
-      { Title: "Reminder", Prompt: "Don't forget the meeting today." }
+      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you?" },
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the meeting today." }
     ],
     edited: [
-      { Title: "Greeting", Prompt: "Hello, how are you doing today?" },
-      { Title: "Reminder", Prompt: "Don't forget the 3 PM meeting today." }
+      { PrimaryKey: "123", Title: "Greeting", Prompt: "Hello, how are you doing today?" },
+      { PrimaryKey: "124", Title: "Reminder", Prompt: "Don't forget the 3 PM meeting today." }
     ]
   });
 };

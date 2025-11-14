@@ -39,3 +39,35 @@ h1 {
   z-index: 2;
   background: inherit;
 }
+
+.diff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.diff-title {
+  font-weight: 600;
+}
+
+.diff-controls button {
+  margin-left: 6px;
+}
+
+.editor {
+  margin: 8px 0;
+}
+
+.editor textarea {
+  width: 100%;
+  min-height: 96px;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.editor-actions button {
+  margin-right: 6px;
+  margin-top: 6px;
+}
