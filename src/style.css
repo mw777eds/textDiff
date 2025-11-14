@@ -80,6 +80,26 @@ h1 {
   border-radius: 999px;
 }
 
+.state-badge {
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.accepted-badge {
+  color: #0a7a3a;
+  background: #e9f8ef;
+  border-color: #bde5c8;
+}
+
+.rejected-badge {
+  color: #7a5a00;
+  background: #fff5d6;
+  border-color: #f3d98a;
+}
+
 .diff-block.viewed {
   opacity: 0.95;
   background: #f5f5f5;

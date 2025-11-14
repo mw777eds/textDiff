@@ -90,9 +90,15 @@ function pairByIndex(originalArr, editedArr) {
     pairs.push({
       primaryKey: ensureString(right.PrimaryKey || left.PrimaryKey || ""),
       title: ensureString(right.Title || left.Title || `Prompt ${i + 1}`),
+      // immutable baseline
+      initialOriginal: orig,
+      initialEdited: edit,
+      // mutable working values used by the UI
       original: orig,
       edited: edit,
-      isUnchanged: orig === edit
+      isUnchanged: orig === edit,
+      status: null, // "accepted" | "rejected" | null
+      snapshot: null // { original, edited, status }
     });
   }
   return pairs;
@@ -143,6 +149,38 @@ function sendToFileMaker(action, pair, chosenText) {
   }
 }
 
+function updateStatusBadge(titleEl, pair) {
+  // Remove existing badges
+  const oldNoChange = titleEl.querySelector(".no-change-badge");
+  if (oldNoChange) oldNoChange.remove();
+  const oldState = titleEl.querySelector(".state-badge");
+  if (oldState) oldState.remove();
+
+  if (pair.status === "accepted") {
+    const badge = document.createElement("span");
+    badge.className = "state-badge accepted-badge";
+    badge.textContent = "Accepted";
+    titleEl.appendChild(badge);
+  } else if (pair.status === "rejected") {
+    const badge = document.createElement("span");
+    badge.className = "state-badge rejected-badge";
+    badge.textContent = "Rejected";
+    titleEl.appendChild(badge);
+  } else if (pair.isUnchanged) {
+    const badge = document.createElement("span");
+    badge.className = "no-change-badge";
+    badge.textContent = "No changes";
+    titleEl.appendChild(badge);
+  }
+}
+
+function setControlsState(acceptBtn, rejectBtn, undoBtn, pair) {
+  const resolved = pair.status === "accepted" || pair.status === "rejected";
+  acceptBtn.disabled = resolved;
+  rejectBtn.disabled = resolved;
+  if (undoBtn) undoBtn.style.display = resolved ? "" : "none";
+}
+
 function renderDiffBlocks(pairs) {
   currentPairs = pairs.slice();
 
@@ -172,6 +210,23 @@ function renderDiffBlocks(pairs) {
     acceptBtn.textContent = "Accept";
     acceptBtn.addEventListener("click", () => {
       const p = currentPairs[i];
+      // snapshot pre-resolution state for Undo
+      p.snapshot = { original: p.original, edited: p.edited, status: p.status || null };
+      // Accept: merge edited into original
+      p.original = p.edited;
+      p.status = "accepted";
+      p.isUnchanged = true;
+
+      renderOneDiff(content, p);
+      // collapse after resolving
+      content.style.display = "none";
+      block.classList.add("viewed");
+      viewBtn.textContent = "Show";
+
+      updateStatusBadge(titleEl, p);
+      setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+
+      // notify FileMaker
       sendToFileMaker("accept", p, p.edited);
     });
 
@@ -180,6 +235,23 @@ function renderDiffBlocks(pairs) {
     rejectBtn.textContent = "Reject";
     rejectBtn.addEventListener("click", () => {
       const p = currentPairs[i];
+      // snapshot pre-resolution state for Undo
+      p.snapshot = { original: p.original, edited: p.edited, status: p.status || null };
+      // Reject: discard edit by making edited equal original
+      p.edited = p.original;
+      p.status = "rejected";
+      p.isUnchanged = true;
+
+      renderOneDiff(content, p);
+      // collapse after resolving
+      content.style.display = "none";
+      block.classList.add("viewed");
+      viewBtn.textContent = "Show";
+
+      updateStatusBadge(titleEl, p);
+      setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+
+      // notify FileMaker
       sendToFileMaker("reject", p, p.original);
     });
 
@@ -196,10 +268,45 @@ function renderDiffBlocks(pairs) {
     viewBtn.type = "button";
     viewBtn.textContent = "Hide";
 
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.textContent = "Undo";
+    undoBtn.style.display = "none";
+    undoBtn.addEventListener("click", () => {
+      const p = currentPairs[i];
+      if (!p.snapshot) return;
+      const snap = p.snapshot;
+      p.original = snap.original;
+      p.edited = snap.edited;
+      p.status = snap.status || null;
+      p.snapshot = null;
+      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
+
+      renderOneDiff(content, p);
+
+      // Expand if changed, collapse if unchanged
+      if (p.isUnchanged) {
+        content.style.display = "none";
+        block.classList.add("viewed");
+        viewBtn.textContent = "Show";
+      } else {
+        content.style.display = "";
+        block.classList.remove("viewed");
+        viewBtn.textContent = "Hide";
+      }
+
+      updateStatusBadge(titleEl, p);
+      setControlsState(acceptBtn, rejectBtn, undoBtn, p);
+    });
+
     controls.appendChild(acceptBtn);
     controls.appendChild(rejectBtn);
     controls.appendChild(editBtn);
     controls.appendChild(viewBtn);
+    controls.appendChild(undoBtn);
+
+    // Initialize control state for this row
+    setControlsState(acceptBtn, rejectBtn, undoBtn, pair);
 
     if (pair.isUnchanged) {
       const badge = document.createElement("span");
@@ -229,28 +336,19 @@ function renderDiffBlocks(pairs) {
       // Update edited text
       currentPairs[i].edited = textarea.value;
 
-      // Recalculate unchanged state
-      const isUnchangedNow = ensureString(currentPairs[i].original) === ensureString(currentPairs[i].edited);
-      currentPairs[i].isUnchanged = isUnchangedNow;
+      // Clear any previous resolution and undo snapshot
+      const p = currentPairs[i];
+      p.status = null;
+      p.snapshot = null;
 
-      // Update or remove the "No changes" badge
-      let badge = titleEl.querySelector(".no-change-badge");
-      if (isUnchangedNow) {
-        if (!badge) {
-          badge = document.createElement("span");
-          badge.className = "no-change-badge";
-          badge.textContent = "No changes";
-          titleEl.appendChild(badge);
-        }
-      } else if (badge) {
-        badge.remove();
-      }
+      // Recalculate unchanged state
+      p.isUnchanged = ensureString(p.original) === ensureString(p.edited);
 
       // Re-render diff preview
-      renderOneDiff(content, currentPairs[i]);
+      renderOneDiff(content, p);
 
       // Collapse/expand based on current state
-      if (isUnchangedNow) {
+      if (p.isUnchanged) {
         content.style.display = "none";
         block.classList.add("viewed");
         viewBtn.textContent = "Show";
@@ -259,6 +357,10 @@ function renderDiffBlocks(pairs) {
         block.classList.remove("viewed");
         viewBtn.textContent = "Hide";
       }
+
+      // Update badges and controls
+      updateStatusBadge(titleEl, p);
+      setControlsState(acceptBtn, rejectBtn, undoBtn, p);
 
       // Auto-close editor after applying
       editor.style.display = "none";
