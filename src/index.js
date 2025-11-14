@@ -110,6 +110,10 @@ function init() {
     container.id = "diff-container";
     app.appendChild(container);
   }
+  const btn = document.getElementById("run-example");
+  if (btn && typeof window.loadWidgetExampleTwo === "function") {
+    btn.addEventListener("click", () => window.loadWidgetExampleTwo());
+  }
   console.log("Diff UI initialized");
 }
 
@@ -127,4 +131,17 @@ window.loadWidget = function (payload) {
   } catch (err) {
     console.error("Failed to load widget data:", err);
   }
+};
+
+window.loadWidgetExampleTwo = function () {
+  window.loadWidget({
+    original: [
+      { Title: "Greeting", Prompt: "Hello, how are you?" },
+      { Title: "Reminder", Prompt: "Don't forget the meeting today." }
+    ],
+    edited: [
+      { Title: "Greeting", Prompt: "Hello, how are you doing today?" },
+      { Title: "Reminder", Prompt: "Don't forget the 3 PM meeting today." }
+    ]
+  });
 };
