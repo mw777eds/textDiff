@@ -23,15 +23,26 @@ function ensureTrailingNewline(text) {
 
 function buildUnifiedDiff(original, edited, title) {
   const file = sanitizeTitle(title || "Untitled");
-
   const oStr = ensureString(original);
   const eStr = ensureString(edited);
 
-  // Split into lines and drop trailing sentinel empty line (from final newline)
-  let oArr = oStr.split("\n");
-  if (oArr.length && oArr[oArr.length - 1] === "") oArr.pop();
+  if (window.JsDiff && typeof window.JsDiff.createTwoFilesPatch === "function") {
+    // Include neutral context lines so unchanged lines are not colored
+    return window.JsDiff.createTwoFilesPatch(
+      `a/${file}`,
+      `b/${file}`,
+      oStr,
+      eStr,
+      "",
+      "",
+      { context: 3 }
+    );
+  }
 
-  let eArr = eStr.split("\n");
+  // Fallback if JsDiff is unavailable (will color all lines as changed)
+  const oArr = oStr.split("\n");
+  if (oArr.length && oArr[oArr.length - 1] === "") oArr.pop();
+  const eArr = eStr.split("\n");
   if (eArr.length && eArr[eArr.length - 1] === "") eArr.pop();
 
   const oldCount = oArr.length;
@@ -39,23 +50,16 @@ function buildUnifiedDiff(original, edited, title) {
   const oldStart = oldCount ? 1 : 0;
   const newStart = newCount ? 1 : 0;
 
-  const minusLines = oArr.map((l) => `-${l}`);
-  const plusLines = eArr.map((l) => `+${l}`);
-
-  // Proper unified diff hunk header with ranges
   const hunk = `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`;
 
-  const diff = [
-    `diff --git a/${file} b/${file}`,
+  return [
     `--- a/${file}`,
     `+++ b/${file}`,
     hunk,
-    ...minusLines,
-    ...plusLines,
-    "" // final newline
+    ...oArr.map((l) => `-${l}`),
+    ...eArr.map((l) => `+${l}`),
+    ""
   ].join("\n");
-
-  return diff;
 }
 
 function pairByIndex(originalArr, editedArr) {
