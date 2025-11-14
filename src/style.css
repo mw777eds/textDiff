@@ -32,12 +32,9 @@ h1 {
   background: #fafafa;
 }
 
-/* Help the file header stay visible within each block when scrolling */
+/* Hide the file header (empty in this UI) to save space */
 .d2h-file-header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: inherit;
+  display: none !important;
 }
 
 .diff-header {
