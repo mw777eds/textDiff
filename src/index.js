@@ -226,8 +226,39 @@ function renderDiffBlocks(pairs) {
     applyBtn.type = "button";
     applyBtn.textContent = "Update Preview";
     applyBtn.addEventListener("click", () => {
+      // Update edited text
       currentPairs[i].edited = textarea.value;
+
+      // Recalculate unchanged state
+      const isUnchangedNow = ensureString(currentPairs[i].original) === ensureString(currentPairs[i].edited);
+      currentPairs[i].isUnchanged = isUnchangedNow;
+
+      // Update or remove the "No changes" badge
+      let badge = titleEl.querySelector(".no-change-badge");
+      if (isUnchangedNow) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "no-change-badge";
+          badge.textContent = "No changes";
+          titleEl.appendChild(badge);
+        }
+      } else if (badge) {
+        badge.remove();
+      }
+
+      // Re-render diff preview
       renderOneDiff(content, currentPairs[i]);
+
+      // Collapse/expand based on current state
+      if (isUnchangedNow) {
+        content.style.display = "none";
+        block.classList.add("viewed");
+        viewBtn.textContent = "Show";
+      } else {
+        content.style.display = "";
+        block.classList.remove("viewed");
+        viewBtn.textContent = "Hide";
+      }
     });
 
     const cancelBtn = document.createElement("button");
