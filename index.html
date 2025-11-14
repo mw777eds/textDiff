@@ -1,26 +1,30 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="./src/style.css" />
-    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/diff2html/bundles/css/diff2html.min.css" />
-    <title>FileMaker Prompt Diffs</title>
-  </head>
-  <body>
-    <div id="app">
-      <div class="topbar">
-        <h1>Prompt Diffs</h1>
-        <div class="actions">
-          <button id="save-changes" type="button">Save</button>
-          <button id="cancel-changes" type="button">Cancel</button>
-        </div>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/diff2html/bundles/css/diff2html.min.css" />
+  <title>FileMaker Diffs</title>
+</head>
+
+<body>
+  <div id="app">
+    <div class="topbar">
+      <h1>Load Text to Diff</h1>
+      <div class="actions">
+        <button id="save-changes" type="button">Save</button>
+        <button id="cancel-changes" type="button">Cancel</button>
       </div>
-      <div id="diff-container"></div>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/diff@5/dist/diff.min.js"></script>
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/diff2html/bundles/js/diff2html-ui-base.min.js"></script>
-    <script type="module">
-      import "./src/index.js";
-    </script>
-  </body>
+    <div id="diff-container"></div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/diff@5/dist/diff.min.js"></script>
+  <script type="text/javascript"
+    src="https://cdn.jsdelivr.net/npm/diff2html/bundles/js/diff2html-ui-base.min.js"></script>
+  <script type="module">
+    import "./src/index.js";
+  </script>
+</body>
+
 </html>
