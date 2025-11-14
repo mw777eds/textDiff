@@ -259,11 +259,15 @@ function renderDiffBlocks(pairs) {
         block.classList.remove("viewed");
         viewBtn.textContent = "Hide";
       }
+
+      // Auto-close editor after applying
+      editor.style.display = "none";
+      editBtn.textContent = "Edit";
     });
 
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
-    cancelBtn.textContent = "Cancel";
+    cancelBtn.textContent = "Discard";
     cancelBtn.addEventListener("click", () => {
       editor.style.display = "none";
       editBtn.textContent = "Edit";
