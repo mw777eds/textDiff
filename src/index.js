@@ -459,7 +459,7 @@ window.commitChanges = function () {
 
   // Send to FileMaker using a single script for save/cancel
   const scripts = window.FM_SCRIPTS || {
-    saveOrCancel: "WebViewer SaveOrCancel",
+    saveOrCancel: "Diff_SaveOrCancel",
   };
   if (window.FileMaker && typeof window.FileMaker.PerformScript === "function") {
     window.FileMaker.PerformScript(scripts.saveOrCancel, JSON.stringify(payload));
